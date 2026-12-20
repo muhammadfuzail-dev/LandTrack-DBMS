@@ -1,26 +1,20 @@
--- LandTrack-DBMS | Phase 7 | Two Indexes
--- Run after Phase 6 schema.sql and sample_data.sql.
+-- Run the EXPLAIN ANALYZE statements marked BEFORE before creating the indexes.
+-- Then create the indexes and repeat the same statements marked AFTER.
 
--- Index 1: supports searches by Khasra number within a Mauza.
-CREATE INDEX IF NOT EXISTS idx_plot_khasra_mauza
-ON Plot (khasra_number, mauza_id);
+-- BEFORE index 1:
+-- EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM plot WHERE mauza_id = 1 AND khasra_no = 'K-101';
+CREATE INDEX IF NOT EXISTS idx_plot_mauza_khasra
+ON plot (mauza_id, khasra_no);
+-- AFTER index 1:
+-- EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM plot WHERE mauza_id = 1 AND khasra_no = 'K-101';
 
--- Test query for Index 1:
-EXPLAIN
-SELECT *
-FROM Plot
-WHERE khasra_number = 'K-00045' AND mauza_id = 1;
+-- BEFORE index 2:
+-- EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM mutation WHERE status = 'Pending' ORDER BY application_date;
+CREATE INDEX IF NOT EXISTS idx_mutation_status_date
+ON mutation (status, application_date);
+-- AFTER index 2:
+-- EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM mutation WHERE status = 'Pending' ORDER BY application_date;
 
--- Index 2: supports filtering mutations by their workflow status.
-CREATE INDEX IF NOT EXISTS idx_mutation_status
-ON Mutation (mutation_status);
-
--- Test query for Index 2:
-EXPLAIN
-SELECT *
-FROM Mutation
-WHERE mutation_status = 'Pending';
-
--- Note:
--- Save actual EXPLAIN output from your own PostgreSQL database.
--- PostgreSQL may choose a sequential scan for small tables; this is not necessarily an error.
+-- Save actual PostgreSQL plans/screenshots in phase7/evidence/.
+-- Small sample tables may still use sequential scans; do not claim improvement
+-- unless your own before/after measurements demonstrate it.
