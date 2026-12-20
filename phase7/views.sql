@@ -1,36 +1,37 @@
--- LandTrack-DBMS | Phase 7 | Three Views
--- Run after Phase 6 schema.sql and sample_data.sql.
-
--- View 1: CurrentOwnership
--- Presents registered ownership shares with plot and Mauza details.
-CREATE OR REPLACE VIEW CurrentOwnership AS
-SELECT p.plot_id, p.khasra_number, m.mauza_name,
-       per.person_id,
-       per.first_name || ' ' || per.last_name AS owner_name,
+-- View 1: ownership report.
+CREATE OR REPLACE VIEW current_ownership AS
+SELECT p.plot_id, p.khasra_no, mz.mauza_name, pe.full_name AS owner_name,
        os.share_percent
-FROM Plot p
-JOIN Mauza m ON m.mauza_id = p.mauza_id
-JOIN OwnershipShare os ON os.plot_id = p.plot_id
-JOIN Person per ON per.person_id = os.person_id;
+FROM ownership_share os
+JOIN plot p ON p.plot_id = os.plot_id
+JOIN mauza mz ON mz.mauza_id = p.mauza_id
+JOIN person pe ON pe.person_id = os.person_id;
 
--- View 2: PendingMutations
--- Shows mutations currently waiting for processing.
-CREATE OR REPLACE VIEW PendingMutations AS
-SELECT mu.mutation_id, p.khasra_number, mt.type_name,
-       mu.submitted_at, mu.mutation_status, mu.remarks
-FROM Mutation mu
-JOIN Plot p ON p.plot_id = mu.plot_id
-JOIN MutationType mt ON mt.mutation_type_id = mu.mutation_type_id
-WHERE mu.mutation_status = 'Pending';
+-- View 2: pending workflow report.
+CREATE OR REPLACE VIEW pending_mutations AS
+SELECT mu.mutation_id, p.khasra_no, mt.type_name,
+       applicant.full_name AS applicant_name, mu.application_date, mu.status
+FROM mutation mu
+JOIN plot p ON p.plot_id = mu.plot_id
+JOIN mutation_type mt ON mt.mutation_type_id = mu.mutation_type_id
+JOIN person applicant ON applicant.person_id = mu.applicant_id
+WHERE mu.status IN ('Pending', 'In Progress');
 
--- View 3: PlotTaxSummary
--- Summarizes assessed tax, outstanding balance and recorded payments.
-CREATE OR REPLACE VIEW PlotTaxSummary AS
-SELECT p.plot_id, p.khasra_number, a.assessment_year,
-       a.total_amount, a.outstanding_balance,
-       COALESCE(SUM(pay.payment_amount), 0) AS total_paid
-FROM Plot p
-JOIN LandTaxAssessment a ON a.plot_id = p.plot_id
-LEFT JOIN LandTaxPayment pay ON pay.assessment_id = a.assessment_id
-GROUP BY p.plot_id, p.khasra_number, a.assessment_id,
-         a.assessment_year, a.total_amount, a.outstanding_balance;
+-- View 3: limited directory for read-only users. It deliberately excludes CNIC,
+-- phone and email. A restricted database role should be granted SELECT on this
+-- view and denied direct SELECT on the Person table (see Phase 8 security plan).
+CREATE OR REPLACE VIEW public_plot_directory AS
+SELECT p.plot_id, p.khasra_no, p.area_kanal, mz.mauza_name, lc.class_name
+FROM plot p
+JOIN mauza mz ON mz.mauza_id = p.mauza_id
+JOIN land_class lc ON lc.land_class_id = p.land_class_id;
+
+-- Additional reporting view: derive tax balance rather than storing it twice.
+CREATE OR REPLACE VIEW plot_tax_summary AS
+SELECT p.plot_id, p.khasra_no, ta.tax_year, ta.assessed_amount,
+       COALESCE(SUM(tp.amount), 0) AS total_paid,
+       ta.assessed_amount - COALESCE(SUM(tp.amount), 0) AS remaining_balance
+FROM tax_assessment ta
+JOIN plot p ON p.plot_id = ta.plot_id
+LEFT JOIN tax_payment tp ON tp.assessment_id = ta.assessment_id
+GROUP BY p.plot_id, p.khasra_no, ta.tax_year, ta.assessed_amount;
